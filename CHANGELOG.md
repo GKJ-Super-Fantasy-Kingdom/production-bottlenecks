@@ -1,3 +1,9 @@
+# 0.2.10
+
+- Choose where warnings appear for the mouse, controller, and building panel. The Blocked Buildings button has its own switch.
+- Filter Blocked Buildings by reason and choose whether a row focuses the map or opens its inspection panel.
+- Keep focus on the selected building while it remains in the list and move to the nearest remaining row when it leaves.
+
 # 0.2.9
 
 - Match the native stepped outline on the Blocked Buildings launcher, rows, and Back button during hover, keyboard or controller focus, and held press.

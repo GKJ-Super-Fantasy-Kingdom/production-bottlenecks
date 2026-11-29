@@ -182,4 +182,68 @@ refresh.Invoke(instance, new object[] { "Needs Tree" });
 refresh.Invoke(instance, new object[] { "Needs Tree" });
 Check("two actual plugin refreshes leave the closed card hidden",
     !(bool)tipType.GetMethod("IsOpen").Invoke(tip, null) && Get("tooltipText") == null);
+
+var settingsType = mod.GetType("ProductionBottlenecks.BottleneckSettings", true);
+var kindType = mod.GetType("ProductionBottlenecks.BlockerKind", true);
+var actionType = mod.GetType("ProductionBottlenecks.BlockedBuildingAction", true);
+var configFileType = context.LoadFromAssemblyPath(Path.Combine(paths[1], "BepInEx.dll"))
+    .GetType("BepInEx.Configuration.ConfigFile", true);
+var configPath = Path.GetTempFileName();
+try
+{
+    object LoadConfig() => Activator.CreateInstance(configFileType, configPath, false);
+    object Bind(object config) => Activator.CreateInstance(settingsType, fields, null, new[] { config }, null);
+    var config = LoadConfig();
+    configFileType.GetProperty("SaveOnConfigSet").SetValue(config, false);
+    var settings = Bind(config);
+    void SetOption(string section, string key, object value)
+    {
+        var entry = configFileType.GetProperty("Item", new[] { typeof(string), typeof(string) })
+            .GetValue(config, new object[] { section, key });
+        entry.GetType().GetProperty("BoxedValue").SetValue(entry, value);
+    }
+    bool World(bool controller) => (bool)settingsType.GetMethod("ShowWorldWarning", fields)
+        .Invoke(settings, new object[] { controller });
+    object Option(string property) => settingsType.GetProperty(property, fields).GetValue(settings);
+    bool Includes(string kind) => (bool)settingsType.GetMethod("Includes", fields)
+        .Invoke(settings, new[] { Enum.Parse(kindType, kind) });
+    const string locations = "Warning Locations";
+    const string filters = "Blocker Filters";
+    Check("fresh profile enables both world surfaces", World(false) && World(true));
+    Check("fresh profile enables panel warning and list launcher", (bool)Option("ShowPanelWarning") && (bool)Option("ShowListLauncher"));
+    Check("fresh profile selects the existing map action", Option("RowAction").ToString() == "FocusMap");
+    SetOption(locations, "MouseHover", false);
+    Check("mouse warning can be disabled independently", !World(false) && World(true));
+    SetOption(locations, "MouseHover", true);
+    SetOption(locations, "ControllerWorldFocus", false);
+    Check("controller warning can be disabled independently", World(false) && !World(true));
+    SetOption(locations, "BuildingPanel", false);
+    Check("panel warning can be hidden with launcher enabled", !(bool)Option("ShowPanelWarning") && (bool)Option("ShowListLauncher"));
+    SetOption(locations, "BuildingPanel", true);
+    SetOption(locations, "BlockedBuildingsLauncher", false);
+    Check("launcher can be hidden with panel warning enabled", (bool)Option("ShowPanelWarning") && !(bool)Option("ShowListLauncher"));
+    var categories = new[] { ("MissingResource", "MissingResources"), ("NoWorker", "NoWorker"), ("OutputFull", "FullOutput"),
+        ("EmptyQueue", "EmptyTaskQueue"), ("Weather", "Weather"), ("Other", "GenericWarnings") };
+    Check("fresh profile includes every actual blocker", !Includes("None") && categories.All(category => Includes(category.Item1)));
+    foreach (var (kind, key) in categories)
+    {
+        SetOption(filters, key, false);
+        Check("list can filter " + kind + " independently", !Includes(kind) && categories.All(other => other.Item1 == kind || Includes(other.Item1)));
+        SetOption(filters, key, true);
+    }
+    SetOption(filters, "Weather", false);
+    SetOption("Blocked Buildings", "RowAction", Enum.Parse(actionType, "OpenInspection"));
+    configFileType.GetMethod("Save").Invoke(config, null);
+    settings = Bind(LoadConfig());
+    Check("filtered blockers and direct inspection survive a config reload",
+        !Includes("Weather") && Includes("MissingResource") && Option("RowAction").ToString() == "OpenInspection");
+}
+finally { File.Delete(configPath); }
+
+var findNeighbor = mod.GetType("ProductionBottlenecks.BlockedBuildingsList", true).GetMethod("FindSurvivingNeighbor", fields);
+int Neighbor(int removed, params bool[] present) => (int)findNeighbor.Invoke(null, new object[]
+    { removed, present.Length, (Func<int, bool>)(index => present[index]) });
+Check("filtering the selected row prefers the next surviving row on a tie", Neighbor(1, true, false, true) == 2);
+Check("filtering several rows follows the nearest surviving row", Neighbor(2, false, true, false, false, true) == 1);
+Check("filtering every previous row leaves no stale selection candidate", Neighbor(1, false, false, false) == -1);
 Console.WriteLine($"{count} packaged UI ownership checks passed.");

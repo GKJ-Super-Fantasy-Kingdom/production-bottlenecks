@@ -6,6 +6,8 @@ using SuperFantasyKingdom.Weather;
 
 namespace ProductionBottlenecks
 {
+    internal enum BlockerKind { None, MissingResource, NoWorker, OutputFull, EmptyQueue, Weather, Other }
+
     internal static class ProductionStatus
     {
         internal static string Read(BuildingCity city, Func<Sprite, string> iconTag)
@@ -13,31 +15,35 @@ namespace ProductionBottlenecks
 
         internal static string ReadStyled(BuildingCity city, Func<Sprite, string> iconTag, Func<string, string> glyphTag,
             bool leadingIcon)
+            => Diagnose(city, iconTag, glyphTag, leadingIcon).Text;
+
+        internal static (BlockerKind Kind, string Text) Diagnose(BuildingCity city, Func<Sprite, string> iconTag = null,
+            Func<string, string> glyphTag = null, bool leadingIcon = false)
         {
             // The native warning handler displays weather last, even during other jobs.
             if (city.GetWeatherRestriction() != WeatherTypes.None)
-                return "Waiting for better weather";
+                return (BlockerKind.Weather, "Waiting for better weather");
 
             var sign = city.GetOutOfWorkRenderer();
             bool signVisible = sign != null && sign.enabled && sign.gameObject.activeInHierarchy;
             bool busy = city.GetCurrentlyWorking() > 0 || city.IsUpgradeWorking() || city.GetCurrentlyInside() > 0;
             var missing = city.GetMissingResource();
-            if (busy && !signVisible && (sign != null || missing == ResourceType.None)) return null;
+            if (busy && !signVisible && (sign != null || missing == ResourceType.None)) return default;
 
             var recipes = city.GetCraftingRecipes();
             bool production = city.IsProducer() || city.IsProcessor() || recipes?.Count > 0;
             if (!production && !signVisible && missing == ResourceType.None)
-                return null;
+                return default;
 
             int index = city.GetCurrentlyCrafting();
             if (city is BuildingDemand demand)
             {
-                if (demand.IsCrafting() && !signVisible) return null;
+                if (demand.IsCrafting() && !signVisible) return default;
                 // Once started, the task panel and job use GetCurrentlyCrafting().
                 if (!demand.IsStarted() && !demand.IsCrafting())
                 {
                     var queue = demand.GetQueue();
-                    if (queue == null || queue.Count == 0) return signVisible ? "Queue a task" : null;
+                    if (queue == null || queue.Count == 0) return signVisible ? (BlockerKind.EmptyQueue, "Queue a task") : default;
                     index = queue[0];
                 }
             }
@@ -52,24 +58,26 @@ namespace ProductionBottlenecks
                 (uint)output < (uint)spaces.Length && storage.GetStorageSpace(output) > 0;
 
             if (!signVisible && storesOutput && city is BuildingCrafting && storage.GetAnnouncedResourceQuantity(output) > 0)
-                return null;
+                return default;
 
             bool automatic = city.IsOutside() || city is BuildingGeneratingg || city is BuildingVeinGenerate || city is BuildingVeinGenerateMorning;
             if (!automatic && (production || signVisible))
             {
                 bool specialist = city.GetBuildingSize() == BuildingSize.Small && city.CanUpgradeBeActivated();
                 if (specialist ? !city.IsUpgradeActive() : city.GetMaxWorkers() > 0 && city.GetPossibleWorkers() == 0 && city.GetPossibleJobs() == 0)
-                    return WithIcon(glyphTag?.Invoke("IconWorking"), "No worker assigned");
+                    return (BlockerKind.NoWorker, WithIcon(glyphTag?.Invoke("IconWorking"), "No worker assigned"));
             }
 
             if (storesOutput && storage.SpaceForResource(output, real: false) <= 0)
-                return WithIcon(Icon(RaceManager.Instance?.GetResourceIcon(output), glyphTag != null ? iconTag : null), "Output storage full");
+                return (BlockerKind.OutputFull, WithIcon(Icon(RaceManager.Instance?.GetResourceIcon(output),
+                    glyphTag != null ? iconTag : null), "Output storage full"));
 
             if (missing != ResourceType.None)
-                return FormatShortage(city, missing, city is BuildingDemand active && active.IsCrafting() ? null : recipe, iconTag, leadingIcon);
+                return (BlockerKind.MissingResource, FormatShortage(city, missing,
+                    city is BuildingDemand active && active.IsCrafting() ? null : recipe, iconTag, leadingIcon));
 
-            if (!signVisible) return null;
-            return busy ? "Work blocked" : "Idle";
+            if (!signVisible) return default;
+            return (BlockerKind.Other, busy ? "Work blocked" : "Idle");
         }
 
         private static string Icon(Sprite sprite, Func<Sprite, string> tag) => sprite != null ? tag?.Invoke(sprite) : null;

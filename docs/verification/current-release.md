@@ -1,6 +1,12 @@
 # Current release
 
-Package `ProductionBottlenecks`. Source manifest version `0.2.9`.
+- Status — Local release candidate verified.
+- Package — `ProductionBottlenecks 0.2.10`
+- Game — Release build against Super Fantasy Kingdom `0.8.070`
+- ZIP filename — `ProductionBottlenecks-0.2.10.zip`
+- ZIP SHA-256 — `ad12e56eec1c8b124a839f754a3c674646659eeae14df97a4b69c254f0b76a0a`
+- DLL SHA-256 — `bc12333d5a70810448c7ce180eac695a035af19592d080e9d89ebd2971757b27`
+- Verified on — `2026-11-29`
 
 ## Build and package inputs
 
@@ -11,7 +17,13 @@ Package `ProductionBottlenecks`. Source manifest version `0.2.9`.
 - Working source license. [LICENSE](../../LICENSE)
 - Existing release and test receipts. [docs/store-listing-verification.md](../../docs/store-listing-verification.md)
 
-## Release record
+## Verification
+
+- The approved ZIP passed exact member, manifest, icon, README, license, changelog, and assembly metadata checks. Its DLL and portable PDB matched the nine mod source files in the release changeset.
+- The Release build had zero warnings. The managed fixtures passed 100 checks, and the packaged DLL passed 43 UI and configuration checks against each of game builds `0.8.069` and `0.8.070`. The owner signed off on the candidate after testing it in their mod manager profile.
+- The two approved screenshots show Blocked Buildings at 1× in Human and at 1.5× in Undead. Both are from mod `0.2.9` on game build `0.8.069` with virtual controller input. They illustrate the default layout and behavior in the 0.2.10 settings release.
+
+## Previous public release
 
 - Verified public version `0.2.9` in Super Fantasy Kingdom → Mods. [Thunderstore listing](https://thunderstore.io/c/super-fantasy-kingdom/p/GKJ/ProductionBottlenecks/)
 - Source tag `v0.2.9` at `cf42d545b1efd6a02acd09527b71316f4b15086b`. [GitHub tag](https://github.com/GKJ-Super-Fantasy-Kingdom/production-bottlenecks/tree/v0.2.9)

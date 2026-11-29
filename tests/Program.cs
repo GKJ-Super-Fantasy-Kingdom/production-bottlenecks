@@ -10,18 +10,22 @@ void Check(string name, bool passed)
     if (!passed) throw new Exception(name);
     count++;
 }
-void Expect(BuildingCity building, string expected, string scenario) =>
-    Check(scenario, ProductionStatus.Read(building, sprite => "<sprite name=\"" + sprite.name + "\">") == expected);
+void Expect(BuildingCity building, string expected, string scenario, BlockerKind? kind = null)
+{
+    var warning = ProductionStatus.Diagnose(building, sprite => "<sprite name=\"" + sprite.name + "\">");
+    Check(scenario, warning.Text == expected);
+    if (kind.HasValue) Check(scenario + " uses the expected filter category", warning.Kind == kind.Value);
+}
 
 var bakery = new BuildingCrafting { Output = ResourceType.None, Possible = 0, Missing = ResourceType.Flour };
 bakery.Recipes.Add(new CraftingRecipe { product = ResourceType.Bread });
 int bread = (int)ResourceType.Bread;
 bakery.Storage.Capacity[bread] = 3;
-Expect(bakery, "No worker assigned", "disabled worker slot");
+Expect(bakery, "No worker assigned", "disabled worker slot", BlockerKind.NoWorker);
 bakery.Possible = 1;
-Expect(bakery, "Needs Flour", "assignment exposes second blocker");
+Expect(bakery, "Needs Flour", "assignment exposes second blocker", BlockerKind.MissingResource);
 bakery.Storage.Stored[bread] = 3;
-Expect(bakery, "Output storage full", "selected recipe determines output");
+Expect(bakery, "Output storage full", "selected recipe determines output", BlockerKind.OutputFull);
 bakery.Working = 1;
 Expect(bakery, null, "active worker suppresses stale warnings");
 bakery.Working = 0;
@@ -31,13 +35,13 @@ Expect(bakery, null, "worker left but batch is still running");
 bakery.Storage.Announced[bread] = 0;
 Expect(bakery, "Needs Flour", "storage cleared");
 bakery.Missing = ResourceType.None;
-Expect(bakery, null, "production can resume");
+Expect(bakery, null, "production can resume", BlockerKind.None);
 bakery.Sign.gameObject.activeInHierarchy = true;
-Expect(bakery, "Idle", "visible native sign with no known cause");
+Expect(bakery, "Idle", "visible native sign with no known cause", BlockerKind.Other);
 bakery.Sign.enabled = false;
 Expect(bakery, null, "disabled native sign");
 bakery.Weather = WeatherTypes.Storm;
-Expect(bakery, "Waiting for better weather", "weather restriction");
+Expect(bakery, "Waiting for better weather", "weather restriction", BlockerKind.Weather);
 bakery.Weather = WeatherTypes.None;
 bakery.CurrentRecipe = -1;
 Expect(bakery, null, "no recipe");
@@ -86,7 +90,7 @@ demand.Sign.gameObject.activeInHierarchy = true;
 Expect(demand, "Needs <sprite name=\"TreeSprite\"> Tree", "sign during crafting does not claim an input count for the running batch");
 demand.Crafting = false;
 demand.Queue.Clear();
-Expect(demand, "Queue a task", "empty signed demand queue");
+Expect(demand, "Queue a task", "empty signed demand queue", BlockerKind.EmptyQueue);
 recipe.ingredients = new[] { new ResourceAmount(ResourceType.Flour, 4), new ResourceAmount(ResourceType.Flour, 2) };
 processor.Recipes[0] = recipe;
 processor.Storage.Stored[flour] = 1;
@@ -96,7 +100,7 @@ Expect(utility, null, "unrelated building");
 utility.Sign.gameObject.activeInHierarchy = true;
 Expect(utility, "Idle", "native sign on a building without a production flag");
 utility.Working = 2;
-Expect(utility, "Work blocked", "partial blockage does not claim all workers are idle");
+Expect(utility, "Work blocked", "partial blockage does not claim all workers are idle", BlockerKind.Other);
 utility.Sign.gameObject.activeInHierarchy = false;
 Expect(utility, null, "warning clears when eligibility changes");
 Expect(new BuildingCity { Outside = true, Possible = 0 }, null, "outside jobs do not use town worker slots");
@@ -149,7 +153,7 @@ var swapped = new BuildingCrafting { Missing = ResourceType.Wheat };
 swapped.Recipes.Add(new CraftingRecipe { product = ResourceType.Bread, ingredients = new[] {new ResourceAmount(ResourceType.Wheat, 4)} });
 Expect(swapped, "Needs 4 <sprite name=\"WheatSprite\"> Wheat", "staffed bakery needs its replacement ingredient");
 swapped.Storage.Stored[(int)ResourceType.Wheat] = 4;
-Expect(swapped, "Reported shortage of <sprite name=\"WheatSprite\"> Wheat", "stock arrived before native warning cleared");
+Expect(swapped, "Reported shortage of <sprite name=\"WheatSprite\"> Wheat", "stock arrived before native warning cleared", BlockerKind.MissingResource);
 swapped.Missing = ResourceType.None;
 Expect(swapped, null, "wheat stock and warning cleared");
 var styled = new BuildingCrafting { Output = ResourceType.None, Possible = 1, Missing = ResourceType.Wheat };

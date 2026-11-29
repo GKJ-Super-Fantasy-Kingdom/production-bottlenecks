@@ -23,7 +23,7 @@ namespace ProductionBottlenecks
             try
             {
                 overlays.OverlayVariable(source, new List<UIBuildingOverlayElement>(), "Blocked Buildings");
-                BlockedBuildingsList.Open(overlays.GetOverlaySelection());
+                BlockedBuildingsList.Open(overlays.GetOverlaySelection(), settings);
             }
             finally { openingList = false; }
         }

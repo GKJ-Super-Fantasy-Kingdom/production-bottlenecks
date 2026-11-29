@@ -13,12 +13,13 @@ using SuperFantasyKingdom.Weather;
 
 namespace ProductionBottlenecks
 {
-    [BepInPlugin(Id, "Production Bottlenecks", "0.2.9")]
+    [BepInPlugin(Id, "Production Bottlenecks", "0.2.10")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const string Id = "sfk.productionbottlenecks";
         private static Plugin instance;
         private Harmony patches;
+        private BottleneckSettings settings;
         private BuildingCity hovered;
         private string tooltipText;
         private HoverVisibility hoverVisibility;
@@ -40,6 +41,7 @@ namespace ProductionBottlenecks
 
         private void Awake()
         {
+            settings = new BottleneckSettings(Config);
             instance = this;
             patches = new Harmony(Id);
             try
@@ -173,26 +175,36 @@ namespace ProductionBottlenecks
         {
             // Only one inspected city owns a status row at a time.
             ReleaseRow();
+            rowPanel = panel;
+            selected = city;
+            if (settings.ShowPanelWarning)
+                AttachWarningLine(panel.transform);
+            if (settings.ShowListLauncher)
+                launcher = BlockedBuildingsList.AddLauncher(panel.transform, () => OpenBlockedList(city));
+        }
+
+        private void AttachWarningLine(Transform panel)
+        {
             var prefab = Resources.Load<GameObject>("UI/OverlayElementText");
             if (prefab == null) return;
-            row = Instantiate(prefab, panel.transform);
+            row = Instantiate(prefab, panel);
             label = row.GetComponentInChildren<TextMeshProUGUI>(true);
             if (label == null)
             {
-                ReleaseRow();
+                row.SetActive(false);
+                Destroy(row);
+                row = null;
                 return;
             }
             foreach (var graphic in row.GetComponentsInChildren<Graphic>(true))
                 graphic.raycastTarget = false;
-            launcher = BlockedBuildingsList.AddLauncher(panel.transform, () => OpenBlockedList(city));
-            rowPanel = panel;
-            selected = city;
             UpdateRow();
         }
 
         private void UpdateRow()
         {
-            string reason = selected != null ? ProductionStatus.ReadStyled(selected, RowIcon, name => ResourceIcon.Glyph(label, name), true) : null;
+            string reason = selected != null && settings.ShowPanelWarning
+                ? ProductionStatus.ReadStyled(selected, RowIcon, name => ResourceIcon.Glyph(label, name), true) : null;
             if (reason != null && label.text != reason)
                 label.text = reason;
             if (row.activeSelf != (reason != null))
@@ -212,18 +224,22 @@ namespace ProductionBottlenecks
 
             var ui = UIManager.Instance;
             var city = CityManager.Instance;
-            var target = ui != null && city != null && OverlayManager.Instance != null &&
+            var worldTarget = ui != null && city != null && OverlayManager.Instance != null &&
                 PauseMenuManger.Instance != null && ui.IsWorldInteractable() ? city.GetHighlightedBuilding() : null;
             bool usingGamepad = GamepadManager.Instance != null && GamepadManager.Instance.IsGamepadInUse();
-            RefreshWorkerCount(target, usingGamepad);
+            RefreshWorkerCount(worldTarget, usingGamepad);
+            bool showWarning = settings.ShowWorldWarning(usingGamepad);
+            var target = showWarning ? worldTarget : null;
             bool changed = target != hovered || gamepad != usingGamepad;
             if (changed || (target == null && tooltipText != null))
             {
                 // Moving our own open card to the other input scheme is an internal close.
                 bool closedOwned = ClearTooltip();
+                bool restoreName = !showWarning && closedOwned && hovered != null && hovered == worldTarget;
                 if (target != hovered || closedOwned) hoverVisibility = default;
                 hovered = target;
                 gamepad = usingGamepad;
+                if (restoreName) DisplayTooltip(TooltipManager.Instance, worldTarget.GetTitle(), false);
             }
             if (!gamepad && tooltipText != null)
                 FitMouseTooltip();
@@ -284,8 +300,14 @@ namespace ProductionBottlenecks
                 nativeWarningOwner == hovered ? nativeWarningText : null, emptyOutputWarning);
             if (message == null) return;
 
+            DisplayTooltip(tip, message, reason != null);
+            hoverVisibility.Observe(reason, tip.IsOpen());
+        }
+
+        private void DisplayTooltip(TooltipManager tip, string message, bool warning)
+        {
             tip.StopFollowMouse();
-            tip.SetAnchor(reason == null ? TooltipManager.AnchorPresets.TopLeft : TooltipManager.AnchorPresets.Top);
+            tip.SetAnchor(warning ? TooltipManager.AnchorPresets.Top : TooltipManager.AnchorPresets.TopLeft);
             var position = Vector3.zero;
             if (gamepad)
             {
@@ -296,9 +318,8 @@ namespace ProductionBottlenecks
             {
                 tip.FollowMouse();
             }
-            tooltipText = reason == null ? null : message;
+            tooltipText = warning ? message : null;
             tip.Display(message, position, fix: false);
-            hoverVisibility.Observe(reason, tip.IsOpen());
         }
 
         private bool ClearTooltip()

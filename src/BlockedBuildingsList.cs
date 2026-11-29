@@ -50,7 +50,10 @@ namespace ProductionBottlenecks
         private readonly Vector3[] corners = new Vector3[4];
         private Button back;
         private TextMeshProUGUI visitHint;
+        private TextMeshProUGUI emptyNotice;
         private GameObject empty;
+        private BottleneckSettings settings;
+        private bool hasFilteredWarnings;
         private TextMeshProUGUI promptStyle;
         private GameObject lastSelection;
         private float nextRefresh;
@@ -127,7 +130,7 @@ namespace ProductionBottlenecks
         internal static GameObject AddLauncher(Transform panel, UnityAction open) =>
             AddButton(panel, "Blocked Buildings", 42, open).gameObject;
 
-        internal static void Open(Transform panel)
+        internal static void Open(Transform panel, BottleneckSettings settings)
         {
             var root = new GameObject("Blocked buildings list", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement), typeof(ContentSizeFitter));
             root.transform.SetParent(panel, false);
@@ -141,7 +144,9 @@ namespace ProductionBottlenecks
             var rect = (RectTransform)root.transform;
             rect.sizeDelta = new Vector2(440, 0);
             root.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            root.AddComponent<BlockedBuildingsList>().Build();
+            var list = root.AddComponent<BlockedBuildingsList>();
+            list.settings = settings;
+            list.Build();
         }
 
         private void Build()
@@ -190,9 +195,8 @@ namespace ProductionBottlenecks
             }
 
             empty = Instantiate(Resources.Load<GameObject>("UI/OverlayElementText"), transform);
-            var notice = empty.GetComponentInChildren<TextMeshProUGUI>(true);
-            notice.text = "No blocked buildings.";
-            notice.raycastTarget = false;
+            emptyNotice = empty.GetComponentInChildren<TextMeshProUGUI>(true);
+            emptyNotice.raycastTarget = false;
             var footer = NewRect("Footer", transform);
             var footerLayout = footer.gameObject.AddComponent<HorizontalLayoutGroup>();
             footerLayout.childControlWidth = footerLayout.childControlHeight = true;
@@ -208,7 +212,6 @@ namespace ProductionBottlenecks
             visitHint.enableAutoSizing = true;
             visitHint.fontSizeMin = 17;
             visitHint.fontSizeMax = 24;
-            visitHint.text = "Select a building to visit.";
             visitHint.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             resourceBar = FindObjectOfType<UIHeader>()?.transform.Find("PanelResources");
             panel = (RectTransform)transform.parent;
@@ -310,6 +313,7 @@ namespace ProductionBottlenecks
             nextRows.Clear();
             seen.Clear();
             titleCounts.Clear();
+            hasFilteredWarnings = false;
             var city = CityManager.Instance;
             if (city != null)
             {
@@ -319,15 +323,8 @@ namespace ProductionBottlenecks
             Button replacement = null;
             if (oldIndex >= 0 && oldIndex < rows.Count && !rows[oldIndex].Present)
             {
-                // Follow the nearest surviving neighbor in the original order, even
-                // when several warnings disappear together. Prefer the next on a tie.
-                for (int d = 1; d < rows.Count && replacement == null; d++)
-                {
-                    if (oldIndex + d < rows.Count && rows[oldIndex + d].Present)
-                        replacement = rows[oldIndex + d].Button;
-                    else if (oldIndex >= d && rows[oldIndex - d].Present)
-                        replacement = rows[oldIndex - d].Button;
-                }
+                int neighbor = FindSurvivingNeighbor(oldIndex, rows.Count, index => rows[index].Present);
+                if (neighbor >= 0) replacement = rows[neighbor].Button;
             }
             foreach (var row in nextRows)
             {
@@ -366,7 +363,12 @@ namespace ProductionBottlenecks
                 bar.gameObject.SetActive(scroll.vertical);
                 viewport.offsetMax = new Vector2(scroll.vertical ? -26 : 0, 0);
             }
+            string notice = hasFilteredWarnings ? "No blocked buildings match your filters." : "No blocked buildings.";
+            if (emptyNotice.text != notice) emptyNotice.text = notice;
             empty.SetActive(rows.Count == 0);
+            string hint = settings.RowAction == BlockedBuildingAction.OpenInspection
+                ? "Select a building to inspect." : "Select a building to visit.";
+            if (visitHint.text != hint) visitHint.text = hint;
             visitHint.enabled = rows.Count > 0;
             scroll.gameObject.SetActive(rows.Count > 0);
             if (resized)
@@ -387,6 +389,19 @@ namespace ProductionBottlenecks
             else if (oldIndex >= 0 && (current.transform.GetSiblingIndex() != oldIndex ||
                 (resized && GamepadManager.Instance.IsGamepadInUse())))
                 RevealSelection(current);
+        }
+
+        private static int FindSurvivingNeighbor(int oldIndex, int count, System.Func<int, bool> present)
+        {
+            // Compare the previous row positions. Prefer the next row on a tie.
+            for (int distance = 1; distance < count; distance++)
+            {
+                int next = oldIndex + distance;
+                if (next < count && present(next)) return next;
+                int previous = oldIndex - distance;
+                if (previous >= 0 && present(previous)) return previous;
+            }
+            return -1;
         }
 
         private float AvailableHeight()
@@ -454,7 +469,7 @@ namespace ProductionBottlenecks
                 titleCounts.TryGetValue(name, out int count);
                 titleCounts[name] = count + 1;
                 string statusIcon = null;
-                var reason = ProductionStatus.ReadStyled(building, sprite =>
+                var warning = ProductionStatus.Diagnose(building, sprite =>
                 {
                     statusIcon = ResourceIcon.Tag(promptStyle, sprite);
                     return null;
@@ -463,7 +478,12 @@ namespace ProductionBottlenecks
                     statusIcon = ResourceIcon.Glyph(promptStyle, name);
                     return null;
                 }, true);
-                if (reason == null) continue;
+                if (warning.Kind == BlockerKind.None) continue;
+                if (!settings.Includes(warning.Kind))
+                {
+                    hasFilteredWarnings = true;
+                    continue;
+                }
                 if (!entries.TryGetValue(building, out var row))
                     entries.Add(building, row = AddRow(building));
                 if (row.Present) continue;
@@ -475,7 +495,7 @@ namespace ProductionBottlenecks
                 row.Icon.sprite = sprite;
                 row.Icon.enabled = sprite != null;
                 row.Title = name;
-                row.Reason = reason;
+                row.Reason = warning.Text;
                 row.StatusIcon = statusIcon ?? string.Empty;
             }
         }
@@ -485,7 +505,7 @@ namespace ProductionBottlenecks
             var city = CityManager.Instance;
             if (building == null || !building.isActiveAndEnabled || building.ShouldRemove() || city == null ||
                 !(city.GetBuildings().Contains(building) || city.GetOutposts().Contains(building)) ||
-                ProductionStatus.Read(building, null) == null)
+                !settings.Includes(ProductionStatus.Diagnose(building).Kind))
             {
                 Refresh(false);
                 return;
@@ -494,11 +514,12 @@ namespace ProductionBottlenecks
             var camera = GameCamera.Instance;
             var overlays = OverlayManager.Instance;
             if (view == null || camera == null || !overlays.CloseOverlay() || overlays.IsOpen()) return;
+            bool inspect = settings.RowAction == BlockedBuildingAction.OpenInspection && view.IsInteractable();
             bool controller = GamepadManager.Instance.IsGamepadInUse() && EventSystem.current != null;
             var rootHit = view.GetComponent<Collider2D>();
             Vector3 point = rootHit != null ? rootHit.bounds.center : building.transform.position;
             Collider2D chosen = null;
-            if (controller)
+            if (controller && !inspect)
             {
                 foreach (var hit in view.GetComponentsInChildren<Collider2D>())
                 {
@@ -518,6 +539,11 @@ namespace ProductionBottlenecks
             camera.SetCurrentNavigationVelocity(Vector2.zero);
             camera.SetPosition(point);
             camera.SetTarget(camera.transform.position, 100f);
+            if (inspect)
+            {
+                view.Open(false);
+                return;
+            }
             if (controller)
             {
                 // SetPosition clamps to the map bounds. Check the attainable point

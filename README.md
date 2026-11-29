@@ -27,6 +27,16 @@ See why a production building is idle and how much of an ingredient it still nee
 3. If the line says **No worker assigned**, use the game's assignment controls while focused on the building. With default bindings, **E** adds a worker slot and **Q** removes one. On a controller, move the **right stick up** to add a slot or **down** to remove one.
 4. To locate another blockage, select **Blocked Buildings** in the building panel. Navigate to a row and confirm it, or click it, to return to that building on the map. For a longer list, use the mouse wheel or navigate up and down to scroll. **Back** stays beneath the list. If overlapping buildings prevent the controller from focusing the chosen plot reliably, selecting it opens that building’s inspection panel.
 
+### Configuration
+
+After the first modded launch, edit `BepInEx/config/sfk.productionbottlenecks.cfg` in your mod manager profile. Changes to the file take effect on the next launch.
+
+| Section | Setting | Default |
+|---|---|---|
+| Warning Locations | `MouseHover`, `ControllerWorldFocus`, `BuildingPanel`, `BlockedBuildingsLauncher` | All `true`. Each setting controls one location for the mod’s UI. |
+| Blocker Filters | `MissingResources`, `NoWorker`, `FullOutput`, `EmptyTaskQueue`, `Weather`, `GenericWarnings` | All `true` for Blocked Buildings. `GenericWarnings` covers **Idle** and **Work blocked**. |
+| Blocked Buildings | `RowAction` | `FocusMap` visits the selected plot and opens its exact inspection panel if controller focus is ambiguous. Use `OpenInspection` to open that panel directly when available. |
+
 ## Compatibility
 
 - The tooltip reads the active recipe and delivered stock. With [BakeryUsesWheat 1.2.0](https://thunderstore.io/c/super-fantasy-kingdom/p/ownlyme/BakeryUsesWheat/), the Bakery shows how much Wheat it still needs after each delivery.
