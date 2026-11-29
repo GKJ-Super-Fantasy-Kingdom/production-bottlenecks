@@ -48,9 +48,9 @@ Offline checks loaded the DLL from the local ZIP, resolved both Harmony targets 
 To run the archive-level checks from the checkout, set the installed game's Managed directory and a BepInEx profile's core directory:
 
 ```powershell
-$managed = 'D:/SteamLibrary/steamapps/common/Super Fantasy Kingdom/Super Fantasy Kingdom_Data/Managed'
-$core = "$env:APPDATA/Thunderstore Mod Manager/DataFolder/SuperFantasyKingdom/profiles/Daybook Dev/BepInEx/core"
-dotnet run --project checks/UiOwnership -c Release -- dist/ProductionBottlenecks-0.1.5.zip "$managed" "$core"
+$managed = Join-Path $env:GameDir 'Super Fantasy Kingdom_Data/Managed'
+$core = Join-Path $env:ProfileDir 'BepInEx/core'
+dotnet run --project tests/UiOwnership -c Release -- dist/ProductionBottlenecks-0.1.5.zip "$managed" "$core"
 ```
 
 ## Controller worker count in 0.1.4

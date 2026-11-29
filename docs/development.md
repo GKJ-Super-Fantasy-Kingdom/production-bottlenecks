@@ -22,7 +22,7 @@ Park the mouse away from the building. With the controller world cursor over it,
 
 ## Build
 
-Use a .NET SDK with .NET 8 support, Python 3, the installed Windows game, and a BepInEx 5 mod profile. The project defaults to the D: Steam library and reads BepInEx from the Daybook Dev profile. To use another installation, pass `-p:GameDir="..."` and `-p:ProfileDir="..."` to the build.
+Use a .NET SDK with .NET 8 support and Python 3. Select the game build and BepInEx 5 profile using the [contributor guide](../CONTRIBUTING.md#build-and-test).
 
 ```powershell
 dotnet build ProductionBottlenecks.csproj -c Release
