@@ -41,6 +41,8 @@ Both screenshots show 0.2.9 on game build 0.8.069 with virtual controller input.
 
 ## Compatibility
 
+Runs on Super Fantasy Kingdom **0.8.071**.
+
 - The tooltip reads the active recipe and delivered stock. With [BakeryUsesWheat 1.2.0](https://thunderstore.io/c/super-fantasy-kingdom/p/ownlyme/BakeryUsesWheat/), the Bakery shows how much Wheat it still needs after each delivery.
 - Tested on Super Fantasy Kingdom 0.8.070 with [Pin a Build Cost](https://thunderstore.io/c/super-fantasy-kingdom/p/GKJ/PinABuildCost/), [Daybook](https://thunderstore.io/c/super-fantasy-kingdom/p/GKJ/Daybook/), and [Worker Presets](https://thunderstore.io/c/super-fantasy-kingdom/p/GKJ/WorkerPresets/). You can read a shortage while a cost is pinned and open staffing controls from the inspected building.
 - If a mod keeps its blocking rule private and the game shows only a work warning, the tooltip can show **Idle** or **Work blocked**. Other mods' open tooltips keep priority.

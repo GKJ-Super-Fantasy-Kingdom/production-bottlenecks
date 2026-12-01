@@ -1,5 +1,10 @@
 # 0.2.10
 
+## 0.2.11 - 2026-12-01
+
+- Verify compatibility with Super Fantasy Kingdom 0.8.071.
+- Ask players to report an issue only if they encounter a problem while using the mod on an unverified build.
+
 - Choose where warnings appear for the mouse, controller, and building panel. The Blocked Buildings button has its own switch.
 - Filter Blocked Buildings by reason and choose whether a row focuses the map or opens its inspection panel.
 - Keep focus on the selected building while it remains in the list and move to the nearest remaining row when it leaves.
